@@ -57,19 +57,24 @@ class SecurityTests(unittest.TestCase):
             self.assertIsNotNone(asyncio.run(verify(base)))
             self.assertIsNotNone(asyncio.run(verify({**base, "aud": [AUDIENCE, "https://secondary.example.test/resource"]})))
             self.assertIsNotNone(asyncio.run(verify({**base, "aud": INTERNAL_AUDIENCE})))
-            self.assertIsNotNone(asyncio.run(verify({key: value for key, value in base.items() if key != "groups"})))
-            self.assertIsNotNone(asyncio.run(verify({**base, "groups": ["guests"]})))
             self.assertIsNotNone(asyncio.run(verify({**base, "scope": [READ, WRITE]})))
+            for shared_client in ("mcp-dcs-ppt", "anthropic-claude", "openai-chatgpt", "mcp-inspector"):
+                with self.subTest(shared_client=shared_client):
+                    self.assertIsNotNone(asyncio.run(verify({**base, "client_id": shared_client})))
             without_scope = {key: value for key, value in base.items() if key != "scope"}
             self.assertIsNotNone(asyncio.run(verify({**without_scope, "scp": READ})))
             self.assertIsNotNone(asyncio.run(verify({**without_scope, "scp": [READ, WRITE]})))
             self.assertIsNotNone(asyncio.run(verify({**base, "scp": [READ]})))
             for change in ({"aud": "wrong"}, {"aud": ["wrong", "also-wrong"]},
                            {"aud": [AUDIENCE, 1]}, {"client_id": "wrong"},
+                           {"client_id": "mcp-plantuml"},
                            {"sub": ""}, {"jti": ""}, {"scope": "openid"}, {"exp": now - 1},
-                           {"iss": "https://other.example"}, {"azp": "wrong"}):
+                           {"iss": "https://other.example"}, {"azp": "wrong"},
+                           {"client_id": "anthropic-claude", "azp": "openai-chatgpt"},
+                           {"groups": ["guests"]}, {"groups": "users"}, {"groups": [1]}):
                 with self.subTest(change=change):
                     self.assertIsNone(asyncio.run(verify({**base, **change})))
+            self.assertIsNone(asyncio.run(verify({key: value for key, value in base.items() if key != "groups"})))
             for invalid_claims in (
                 without_scope,
                 {**without_scope, "scope": [READ, 1]},

@@ -15,7 +15,17 @@ from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from mcp.server.auth.provider import AccessToken
 from mcp.shared.exceptions import MCPError
 
+# Governed shared host-family interactive clients (OB-TOOLS#80, mirroring the
+# PlantUML contract). The legacy mcp-dcs-ppt identity remains accepted during
+# the migration window and is removed in the coordinated cleanup.
+INTERACTIVE_CLIENT_IDS = (
+    "mcp-dcs-ppt",  # legacy migration client
+    "anthropic-claude",
+    "openai-chatgpt",
+    "mcp-inspector",
+)
 CLIENT_ID = "mcp-dcs-ppt"
+REQUIRED_GROUP = "users"
 AUDIENCES = (
     "https://mcp-servers.fmpn.fr/powerpoint/api/mcp",
     "https://mcp-servers.shared.mpn/powerpoint/api/mcp",
@@ -128,18 +138,28 @@ class OIDCVerifier:
             audiences = ([raw_audience] if isinstance(raw_audience, str)
                          else raw_audience if isinstance(raw_audience, list)
                          and all(isinstance(item, str) for item in raw_audience) else [])
-            if not set(audiences).intersection(AUDIENCES) or (claims.get("client_id") or claims.get("azp")) != CLIENT_ID:
-                return rejected("audience_or_client_mismatch")
-            if "azp" in claims and claims["azp"] != CLIENT_ID:
+            if not set(audiences).intersection(AUDIENCES):
+                return rejected("audience_mismatch")
+            client = claims.get("client_id") or claims.get("azp")
+            if client not in INTERACTIVE_CLIENT_IDS:
+                return rejected("client_mismatch")
+            if "client_id" in claims and "azp" in claims and claims["client_id"] != claims["azp"]:
+                return rejected("authorized_party_mismatch")
+            if "azp" in claims and claims["azp"] not in INTERACTIVE_CLIENT_IDS:
                 return rejected("authorized_party_mismatch")
             if not all(isinstance(claims.get(k), str) and claims[k].strip() for k in ("sub", "jti")):
                 return rejected("subject_or_token_id_missing")
+            groups = claims.get("groups")
+            if not isinstance(groups, list) or not all(isinstance(group, str) for group in groups):
+                return rejected("invalid_groups_claim")
+            if REQUIRED_GROUP not in groups:
+                return rejected("required_group_missing")
             scopes = _normalize_scope_claims(claims)
             if scopes is None:
                 return rejected("invalid_scope_claim")
             if not set(scopes).intersection({READ, WRITE}):
                 return rejected("required_scope_missing")
-            return AccessToken(token=token, client_id=CLIENT_ID, subject=claims["sub"],
+            return AccessToken(token=token, client_id=client, subject=claims["sub"],
                                scopes=scopes, expires_at=claims["exp"], claims={"iss": self.issuer})
         except jwt.InvalidAudienceError:
             return rejected("invalid_audience")
