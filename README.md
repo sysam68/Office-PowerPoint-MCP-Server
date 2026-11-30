@@ -997,10 +997,14 @@ MIT
 Streamable HTTP runs as an OAuth resource server by default. Set `PPT_AUTH_MODE=oidc`,
 `PPT_OIDC_ISSUER` to the HTTPS Authelia issuer, `PPT_OIDC_AUDIENCES` to the comma-separated public/internal resource URLs, and
 `PPT_RESOURCE_URL` to `https://mcp-servers.fmpn.fr/powerpoint/api/mcp`.
-The accepted interactive client is `mcp-dcs-ppt` using the standard claims policy.
-JWTs must have a valid RS256 signature, the exact issuer and one of the two exact audiences, a matching
-`client_id` or `azp`, `sub`, `jti`, `iat`, `exp`, and a PowerPoint scope. Any
-authenticated user is accepted regardless of group membership. Read tools require
+Accepted interactive identities are the governed shared host clients
+`anthropic-claude`, `openai-chatgpt`, and `mcp-inspector`, plus the legacy
+`mcp-dcs-ppt` client during the governed migration window; all use the standard
+claims policy. Service and machine tokens are rejected. JWTs must have a valid
+RS256 signature, the exact issuer and one of the two exact audiences, a
+matching allowlisted `client_id` or `azp` (when both are present they must agree),
+`sub`, `jti`, `iat`, `exp`, a string-array `groups` claim containing `users`,
+and a PowerPoint scope. Read tools require
 `powerpoint:read`; changes and exports require
 `powerpoint:write`. Unknown tools are denied. Metadata is published at
 `/.well-known/oauth-protected-resource/powerpoint/api/mcp`.
